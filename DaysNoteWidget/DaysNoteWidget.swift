@@ -485,18 +485,24 @@ private struct HolidayView: View {
             let bigF = H * 0.28
             let chipF = H * 0.065
             let weekF = H * 0.065
-            let rowF = H * 0.078
+            let rowF = H * 0.086   // 右侧事件字体微微放大，配合 4 行铺满组件高度
             let pad = H * 0.06
             HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: H * 0.022) {
+                // 左侧区块：标题 → 空白区域内居中的「33 天」→ 下移的「休 1/1-1」→ 星期条
+                VStack(alignment: .leading, spacing: 0) {
                     if let h = entry.payload.holiday {
                         Text(h.inProgress ? "\(h.name) · 假期中" : "距离\(h.name)")
                             .font(.system(size: titleF, weight: .bold)).foregroundColor(brand).lineLimit(1)
+                        // 上下等权 Spacer：让大数字在标题与「休」之间的空白区域内垂直居中
+                        Spacer(minLength: 2)
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             // 假期中显示整个假期天数，不再只显示剩余 1 天
                             Text(h.inProgress ? "\(h.holidayDays)" : "\(h.daysLeft)").font(.system(size: bigF, weight: .bold)).foregroundColor(brand)
                             Text("天").font(.system(size: titleF * 0.8)).foregroundColor(brand)
                         }
+                        // 水平居中于左侧空白区域（而非整个组件）
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        Spacer(minLength: 2)
                         if !h.rangeText.isEmpty {
                             HStack(spacing: H * 0.02) {
                                 Text("休").font(.system(size: chipF, weight: .bold)).foregroundColor(.white)
@@ -507,10 +513,12 @@ private struct HolidayView: View {
                         }
                     } else {
                         Text("距离下一个假期").font(.system(size: titleF, weight: .bold)).foregroundColor(brand)
+                        Spacer(minLength: 2)
                         Text("—").font(.system(size: bigF * 0.92, weight: .bold)).foregroundColor(brand)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        Spacer(minLength: 2)
                         Text("每月更新").font(.system(size: chipF)).foregroundColor(inkSoft)
                     }
-                    Spacer(minLength: 1)
                     HStack(spacing: 0) {
                         ForEach(0..<7, id: \.self) { i in
                             Text(week[i]).font(.system(size: weekF, weight: i == todayWeek() ? .bold : .regular))
@@ -524,6 +532,7 @@ private struct HolidayView: View {
                 .padding(pad).frame(width: g.size.width * 0.42, alignment: .leading)
                 .background(LinearGradient(gradient: Gradient(colors: [bgAccent, bg]), startPoint: .topLeading, endPoint: .bottomTrailing))
 
+                // 右侧区块：4 行事件铺满整个组件高度，移除底部空隙
                 VStack(spacing: 0) {
                     // 优先用户绑定事件；为空时显示节日示例清单（与原图一致）
                     let evs = entry.payload.events.isEmpty ? holidayDemos() : Array(entry.payload.events.prefix(4))
@@ -540,11 +549,11 @@ private struct HolidayView: View {
                             Text("\(ev.days)天").font(.system(size: rowF, weight: .bold)).foregroundColor(ink)
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: (H - pad * 2) / CGFloat(rows))
+                        .frame(height: H / CGFloat(rows))
                         .overlay(Rectangle().fill(Color.black.opacity(0.06)).frame(height: 1), alignment: .bottom)
                     }
-                    Spacer(minLength: 0)
                 }
+                .frame(height: H)
                 .padding(.horizontal, pad).frame(width: g.size.width * 0.58)
                 .background(Color.white)
             }

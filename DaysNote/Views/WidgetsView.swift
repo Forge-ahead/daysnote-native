@@ -320,19 +320,23 @@ private struct HolidayPanel: View {
             let bigF = H * 0.28
             let chipF = H * 0.062
             let weekF = H * 0.062
-            let rowF = H * 0.078
+            let rowF = H * 0.086   // 右侧事件字体微微放大，配合 4 行铺满组件高度
             let pad = H * 0.06
             let rows = max(1, min(t.slots, evs.count))
             HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: H * 0.022) {
+                // 左侧区块：标题 → 空白区域内居中的「33 天」→ 下移的「休 1/1-1」→ 星期条
+                VStack(alignment: .leading, spacing: 0) {
                     Text(holiday != nil ? "距离\(holiday!.name)" : "距离下一个假期")
                         .font(.system(size: titleF, weight: .bold)).foregroundColor(wc(t.skin.brand)).lineLimit(1)
                     if let h = holiday {
+                        Spacer(minLength: 2)
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             // 假期中显示整个假期天数，不再只显示剩余 1 天
                             Text("\(h.inProgress ? h.holidayDays : h.daysLeft)").font(.system(size: bigF, weight: .bold)).foregroundColor(wc(t.skin.brand))
                             Text("天").font(.system(size: titleF * 0.8)).foregroundColor(wc(t.skin.brand))
                         }
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        Spacer(minLength: 2)
                         HStack(spacing: H * 0.02) {
                             Text("休").font(.system(size: chipF, weight: .bold))
                                 .padding(.horizontal, H * 0.02).padding(.vertical, H * 0.008)
@@ -341,10 +345,12 @@ private struct HolidayPanel: View {
                                 .lineLimit(1)
                         }
                     } else {
+                        Spacer(minLength: 2)
                         Text("—").font(.system(size: bigF * 0.92, weight: .bold)).foregroundColor(wc(t.skin.brand))
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        Spacer(minLength: 2)
                         Text("每月更新").font(.system(size: chipF)).foregroundColor(wc(t.skin.inkSoft))
                     }
-                    Spacer(minLength: 1)
                     HStack(spacing: 0) {
                         ForEach(0..<7, id: \.self) { i in
                             Text(week[i]).font(.system(size: weekF, weight: i == todayWeek ? .bold : .regular))
@@ -360,6 +366,7 @@ private struct HolidayPanel: View {
                 .frame(width: g.size.width * 0.42, alignment: .leading)
                 .background(LinearGradient(gradient: Gradient(colors: [wc(t.skin.bgAccent), wc(t.skin.bg)]), startPoint: .topLeading, endPoint: .bottomTrailing))
 
+                // 右侧区块：事件行铺满整个组件高度，移除底部空隙
                 VStack(spacing: 0) {
                     ForEach(0..<rows, id: \.self) { i in
                         let e = evs[i]
@@ -369,11 +376,11 @@ private struct HolidayPanel: View {
                             Text("\(e.days)天").font(.system(size: rowF, weight: .bold)).foregroundColor(wc(t.skin.brand))
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: (H - pad * 2) / CGFloat(rows))
+                        .frame(height: H / CGFloat(rows))
                         .overlay(Rectangle().fill(Color.black.opacity(0.06)).frame(height: 1), alignment: .bottom)
                     }
-                    Spacer(minLength: 0)
                 }
+                .frame(height: H)
                 .padding(.horizontal, pad)
                 .frame(width: g.size.width * 0.58)
                 .background(wc(t.skin.rowBg))
@@ -624,7 +631,6 @@ private struct WidgetModal: View {
     @Environment(\.dismiss) private var dismiss
     let t: WidgetTemplate
     @State private var setting = false
-    @State private var showStyle = false
 
     /// 外观调色板：空 hex 表示沿用组件默认色
     private struct PaletteColor: Identifiable {
@@ -632,10 +638,21 @@ private struct WidgetModal: View {
         let hex: String
         var id: String { name }
     }
-    private let colorPalette: [PaletteColor] = [
-        .init(name: "默认", hex: ""), .init(name: "暖白", hex: "#FBFAF7"), .init(name: "米色", hex: "#F3EAD9"),
-        .init(name: "浅粉", hex: "#FBEDF0"), .init(name: "薄荷", hex: "#EEF0E6"), .init(name: "天蓝", hex: "#DBE7F1"),
-        .init(name: "青绿", hex: "#5C9E96"), .init(name: "深灰", hex: "#3A3835"), .init(name: "纯白", hex: "#FFFFFF")
+    /// 背景可选色（浅色为主，另含深色满足深色背景需求）
+    private let bgPalette: [PaletteColor] = [
+        .init(name: "默认", hex: ""), .init(name: "纯白", hex: "#FFFFFF"), .init(name: "暖白", hex: "#FBFAF7"),
+        .init(name: "米色", hex: "#F3EAD9"), .init(name: "浅灰", hex: "#EFEFED"), .init(name: "浅粉", hex: "#FBEDF0"),
+        .init(name: "薄荷", hex: "#EEF0E6"), .init(name: "天蓝", hex: "#DBE7F1"), .init(name: "淡黄", hex: "#FBF3D9"),
+        .init(name: "青绿", hex: "#5C9E96"), .init(name: "湖水", hex: "#A8D3D2"), .init(name: "藕粉", hex: "#F0A8B8"),
+        .init(name: "中灰", hex: "#9A968F"), .init(name: "深灰", hex: "#3A3835"), .init(name: "纯黑", hex: "#1C1B1A")
+    ]
+    /// 字体可选色（深色为主，另含白色用于深色背景）
+    private let inkPalette: [PaletteColor] = [
+        .init(name: "默认", hex: ""), .init(name: "纯黑", hex: "#1C1B1A"), .init(name: "深灰", hex: "#3A3835"),
+        .init(name: "中灰", hex: "#6E6A64"), .init(name: "纯白", hex: "#FFFFFF"), .init(name: "米白", hex: "#FBFAF7"),
+        .init(name: "墨绿", hex: "#4A6141"), .init(name: "青绿", hex: "#5C9E96"), .init(name: "玫红", hex: "#A05A68"),
+        .init(name: "砖红", hex: "#B44E4E"), .init(name: "宝蓝", hex: "#2F5B96"), .init(name: "天蓝", hex: "#4A90D9"),
+        .init(name: "橘橙", hex: "#E08A3C"), .init(name: "金黄", hex: "#C9A227")
     ]
 
     @MainActor private var binding: WidgetBinding { store.bindings[t.id] ?? .empty }
@@ -686,37 +703,30 @@ private struct WidgetModal: View {
         }
     }
 
-    /// 外观设置：每款组件独立保存背景色与字体色，实时作用于 App 预览与桌面组件
+    /// 外观设置：每款组件独立保存背景色与字体色，实时作用于 App 预览与桌面组件。
+    /// 常驻展开、不可收放；「默认」色块填充该模板的真实默认色，而非一律白色。
     private var styleSection: some View {
         let theme = store.widgetThemes[t.id] ?? .default
         return VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation { showStyle.toggle() } } label: {
-                HStack {
-                    Text("🎨 外观设置（背景 / 字体颜色）")
-                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
-                    Spacer()
-                    Image(systemName: showStyle ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 12)).foregroundColor(Theme.muted)
-                }
-            }
-            .buttonStyle(.plain)
+            Text("🎨 外观设置（背景 / 字体颜色）")
+                .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
 
-            if showStyle {
-                colorRow(title: "背景颜色", current: theme.bg) { v in
-                    var th = store.widgetThemes[t.id] ?? .default
-                    th.bg = v
-                    store.saveWidgetTheme(th, for: t.id)
-                }
-                colorRow(title: "字体颜色", current: theme.ink) { v in
-                    var th = store.widgetThemes[t.id] ?? .default
-                    th.ink = v
-                    store.saveWidgetTheme(th, for: t.id)
-                }
-                Text("浅色背景建议搭配深色字体；选择「默认」可恢复该组件的原始配色。")
-                    .font(.system(size: 10)).foregroundColor(Theme.muted)
-                Button("恢复默认配色") { store.saveWidgetTheme(.default, for: t.id) }
-                    .font(.system(size: 12)).foregroundColor(Theme.accent)
+            // 背景色：默认色块取模板真实底色 t.skin.bg
+            colorRow(title: "背景颜色", palette: bgPalette, defaultHex: t.skin.bg, current: theme.bg) { v in
+                var th = store.widgetThemes[t.id] ?? .default
+                th.bg = v
+                store.saveWidgetTheme(th, for: t.id)
             }
+            // 字体色：默认色块取模板真实主字色 t.skin.ink
+            colorRow(title: "字体颜色", palette: inkPalette, defaultHex: t.skin.ink, current: theme.ink) { v in
+                var th = store.widgetThemes[t.id] ?? .default
+                th.ink = v
+                store.saveWidgetTheme(th, for: t.id)
+            }
+            Text("浅色背景建议搭配深色字体；选择「默认」可恢复该组件的原始配色。")
+                .font(.system(size: 10)).foregroundColor(Theme.muted)
+            Button("恢复默认配色") { store.saveWidgetTheme(.default, for: t.id) }
+                .font(.system(size: 12)).foregroundColor(Theme.accent)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -724,17 +734,19 @@ private struct WidgetModal: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
-    private func colorRow(title: String, current: String?, choose: @escaping (String?) -> Void) -> some View {
+    private func colorRow(title: String, palette: [PaletteColor], defaultHex: String, current: String?, choose: @escaping (String?) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    ForEach(colorPalette, id: \.name) { item in
+                    ForEach(palette, id: \.name) { item in
                         let on = (current ?? "") == item.hex
+                        // 空 hex（默认）用模板实际默认色填充，其他用选项自身 hex
+                        let swatch = item.hex.isEmpty ? defaultHex : item.hex
                         Button { choose(item.hex.isEmpty ? nil : item.hex) } label: {
                             VStack(spacing: 3) {
                                 Circle()
-                                    .fill(item.hex.isEmpty ? Color(uiColor: .systemBackground) : Color(hex: item.hex))
+                                    .fill(wc(swatch))
                                     .frame(width: 26, height: 26)
                                     .overlay(Circle().stroke(on ? Theme.accent : Theme.line, lineWidth: on ? 2 : 1))
                                 Text(item.name).font(.system(size: 9)).foregroundColor(on ? Theme.ink : Theme.muted)
