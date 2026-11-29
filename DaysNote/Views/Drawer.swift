@@ -19,6 +19,7 @@ struct Drawer: View {
     var body: some View {
         ZStack(alignment: .leading) {
             if open {
+                // 遮罩只在抽屉展开时接收点击；收起动画过程中不再吞掉底层触摸
                 Color.black.opacity(0.28).ignoresSafeArea()
                     .onTapGesture { open = false }
                 HStack(spacing: 0) {
@@ -123,6 +124,9 @@ struct Drawer: View {
                 .transition(.move(edge: .leading))
             }
         }
+        // 关键修复：抽屉关闭时整个覆盖层（含动画中的残留视图）不得拦截触摸。
+        // 否则「全部」「三道杠」等顶栏按钮会偶发点不动。
+        .allowsHitTesting(open)
         .animation(.easeOut(duration: 0.22), value: open)
     }
 }

@@ -5,22 +5,30 @@ import Foundation
 enum DateUtils {
     static let day: TimeInterval = 86400
 
+    // 性能：Calendar / DateFormatter 的创建都很昂贵，而日期计算在时间轴渲染里
+    // 每帧会调用成百上千次（每年每事件都算）。改为静态复用，避免主线程卡顿。
+    static let gregorian: Calendar = {
+        var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c
+    }()
+    private static let isoFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current; return f
+    }()
+    private static let cnFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyy.MM.dd"; f.timeZone = .current; return f
+    }()
+
     static func startOfToday(_ d: Date = Date()) -> Date {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = .current
-        return cal.startOfDay(for: d)
+        gregorian.startOfDay(for: d)
     }
 
     static func toISO(_ d: Date) -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
-        return f.string(from: d)
+        isoFormatter.string(from: d)
     }
 
     static func fromISO(_ s: String) -> Date {
         let parts = s.split(separator: "-").compactMap { Int($0) }
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
-        if parts.count == 2 { return f.date(from: "\(Calendar.current.component(.year, from: Date()))-\(s)") ?? Date() }
-        return f.date(from: s) ?? Date()
+        if parts.count == 2 { return isoFormatter.date(from: "\(gregorian.component(.year, from: Date()))-\(s)") ?? Date() }
+        return isoFormatter.date(from: s) ?? Date()
     }
 
     static let weekShort = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
@@ -28,10 +36,9 @@ enum DateUtils {
 
     static func formatCN(_ iso: String, withWeek: Bool = true) -> String {
         let d = fromISO(iso)
-        let f = DateFormatter(); f.dateFormat = "yyyy.MM.dd"; f.timeZone = .current
-        var text = f.string(from: d)
+        var text = cnFormatter.string(from: d)
         if withWeek {
-            let w = Calendar(identifier: .gregorian).component(.weekday, from: d) - 1
+            let w = gregorian.component(.weekday, from: d) - 1
             text += " " + weekShort[max(0, min(6, w))]
         }
         return text
@@ -46,7 +53,7 @@ enum DateUtils {
         let base = fromISO(ev.date)
         guard ev.repeatMode == .yearly else { return base }
         if ev.lunar, let solar = LunarCalendar.nextLunarOccurrence(date: base, from: now) { return solar }
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
+        let cal = gregorian
         var candidate = cal.date(from: DateComponents(year: cal.component(.year, from: now), month: cal.component(.month, from: base), day: cal.component(.day, from: base))) ?? base
         if candidate < now { candidate = cal.date(from: DateComponents(year: cal.component(.year, from: now) + 1, month: cal.component(.month, from: base), day: cal.component(.day, from: base))) ?? candidate }
         return candidate
@@ -68,7 +75,7 @@ enum DateUtils {
             let info = dayInfo(ev, now: now)
             if info.dir == "future" { countdown = info.days }
             else {
-                var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
+                let cal = gregorian
                 let next = cal.date(from: DateComponents(year: cal.component(.year, from: now) + 1, month: cal.component(.month, from: real), day: cal.component(.day, from: real))) ?? real
                 countdown = max(0, Int(round(next.timeIntervalSince(now) / day)))
             }
@@ -85,7 +92,7 @@ enum DateUtils {
     }
 
     static func yearRemaining(now: Date = startOfToday()) -> Int {
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
+        let cal = gregorian
         let end = cal.date(from: DateComponents(year: cal.component(.year, from: now), month: 12, day: 31)) ?? now
         return Int(round(end.timeIntervalSince(now) / day))
     }
@@ -94,9 +101,14 @@ enum DateUtils {
 // MARK: - 农历（使用系统 Chinese Calendar）
 
 enum LunarCalendar {
-    static var chineseCalendar: Calendar {
+    /// 关键性能点：农历 Calendar 原先是计算属性，每次访问都新建，
+    /// 而时间轴每年每个节日都会多次访问 → 主线程瞬间分配数百个 Calendar 造成卡顿。
+    static let chineseCalendar: Calendar = {
         var c = Calendar(identifier: .chinese); c.timeZone = .current; return c
-    }
+    }()
+    private static let gregorian: Calendar = {
+        var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c
+    }()
 
     static func lunarParts(_ date: Date) -> (year: Int, month: Int, day: Int, leap: Bool) {
         let c = chineseCalendar
@@ -128,8 +140,7 @@ enum LunarCalendar {
     /// 注意：Chinese Calendar 的 .year 是六十甲子纪年里的序号，不是公历年。
     /// 直接把 2026 塞进 .year 会得到约 4009 年，时间轴就会出现几十万天。
     private static func chineseEraYear(forGregorianYear year: Int) -> (era: Int?, year: Int?) {
-        var g = Calendar(identifier: .gregorian)
-        g.timeZone = .current
+        let g = gregorian
         // 7 月 1 日一定已过春节，落在对应农历年内
         let anchor = g.date(from: DateComponents(year: year, month: 7, day: 1)) ?? Date()
         let p = chineseCalendar.dateComponents([.era, .year], from: anchor)
@@ -140,7 +151,7 @@ enum LunarCalendar {
     static func nextLunarOccurrence(date base: Date, from now: Date) -> Date? {
         let p = lunarParts(base)
         let c = chineseCalendar
-        var g = Calendar(identifier: .gregorian); g.timeZone = .current
+        let g = gregorian
         var gregorianYear = g.component(.year, from: now)
         for _ in 0..<4 {
             let ey = chineseEraYear(forGregorianYear: gregorianYear)
@@ -198,7 +209,7 @@ enum Festivals {
 
     /// 生成当年与次年的节日虚拟事件，供组件「绑定事件 / 选分类」使用。
     static func festivalEvents() -> [EventItem] {
-        let cal = Calendar(identifier: .gregorian)
+        let cal = DateUtils.gregorian
         let thisYear = cal.component(.year, from: Date())
         if let cached = festivalCache, cached.year == thisYear { return cached.events }
         var out: [EventItem] = []
@@ -222,9 +233,13 @@ enum Festivals {
         return out
     }
 
+    /// 时间轴每年都调用，农历换算较重，按年份缓存，避免切换分类时重复计算造成延迟。
+    private static var forYearCache: [Int: [Festival]] = [:]
+
     static func forYear(_ year: Int) -> [Festival] {
+        if let cached = forYearCache[year] { return cached }
         var out: [Festival] = []
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
+        let cal = DateUtils.gregorian
         for (name, m, d, icon) in lunarList {
             if let date = LunarCalendar.solarFromLunar(year: year, month: m, day: d) {
                 out.append(Festival(name: name, date: date, kind: "lunar", icon: icon))
@@ -240,6 +255,8 @@ enum Festivals {
                 out.append(Festival(name: name, date: date, kind: "legal", icon: icon))
             }
         }
-        return out.sorted { $0.date < $1.date }
+        let sorted = out.sorted { $0.date < $1.date }
+        forYearCache[year] = sorted
+        return sorted
     }
 }

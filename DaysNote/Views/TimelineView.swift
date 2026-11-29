@@ -91,8 +91,12 @@ struct TimelineView: View {
         return per
     }
 
+    private static let mdFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "MM.dd"; f.timeZone = .current; return f
+    }()
+
     private func diffLabel(_ d: Int) -> String { d == 0 ? "0天" : d > 0 ? "\(d)天后" : "\(-d)天前" }
-    private func md(_ d: Date) -> String { let f = DateFormatter(); f.dateFormat = "MM.dd"; return f.string(from: d) }
+    private func md(_ d: Date) -> String { Self.mdFormatter.string(from: d) }
     private func week(_ d: Date) -> String {
         let symbols = Array("日一二三四五六")
         let idx = Calendar(identifier: .gregorian).component(.weekday, from: d) - 1
@@ -141,11 +145,13 @@ struct TimelineView: View {
         }
     }
 
-    // 筛选/分类切换后立即重算列表并重新定位到今年
+    // 筛选/分类切换后立即重算列表并重新定位到今年。
+    // 不再用 withAnimation 滚动：对带 sticky 表头的大型 LazyVStack 做动画滚动
+    // 会在主线程产生明显卡顿；直接定位既快又符合「无滚动动画」的体验。
     private func reload(_ proxy: ScrollViewProxy) {
         refreshID = UUID()
         DispatchQueue.main.async {
-            withAnimation { proxy.scrollTo("year-\(self.thisYear)", anchor: .top) }
+            proxy.scrollTo("year-\(self.thisYear)", anchor: .top)
         }
     }
 

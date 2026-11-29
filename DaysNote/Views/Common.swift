@@ -197,7 +197,12 @@ struct ToastModifier: ViewModifier {
                     }
                     .animation(.easeOut, value: m)
                 }
-            }, alignment: .center
+            }
+            // 关键：提示条只是视觉反馈，绝不能拦截点击。
+            // 原实现中 VStack+Spacer 撑满整屏作为覆盖层，toast 出现的 ~2s 内会
+            // 吞掉顶部「全部」「三道杠」等按钮的触摸，表现为偶发「点不动」。
+            .allowsHitTesting(false),
+            alignment: .center
         )
     }
 }
