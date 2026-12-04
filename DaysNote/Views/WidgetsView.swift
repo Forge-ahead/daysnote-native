@@ -61,9 +61,9 @@ private struct WidgetTemplate: Identifiable, Equatable {
 
     static let all: [WidgetTemplate] = [
         // ===== 小 2×2 =====
-        // 图3左：简约倒计时列表 · 纯数字（右侧色块数字，无「天」）
-        .init(id: "simple-number", name: "简约倒计时列表 · 纯数字", category: "小", kind: "simpleNumber", size: "small", slots: 3,
-              desc: "图3左同款：2×2 紧凑三行，右侧蓝/橙色块数字（无「天」）",
+        // 图3左：简约倒计时列表（2×2 右侧色块数字 + 天）
+        .init(id: "simple-number", name: "简约倒计时列表", category: "小", kind: "simpleNumber", size: "small", slots: 3,
+              desc: "图3左同款：2×2 紧凑三行，右侧蓝/橙色块数字 + 天",
               skin: .init(bg: "#f2f2f0", bgAccent: "#ffffff", ink: "#4a4844", inkSoft: "#a6a29a",
                           brand: "#4a4844", rowBg: "#ffffff", hot: "#4a90d9", far: "#f0a04b",
                           chipOn: "#4a4844", chipOnInk: "#ffffff")),
@@ -145,7 +145,7 @@ private func shortDate(_ iso: String) -> String {
 }
 private func daysText(_ n: Int) -> String { n > 365 ? String(format: "%.2f年", Double(n) / 365.0) : "\(n)" }
 /// 与桌面小组件一致：大号数字 + 小号单位（近=天 / 远=年）。
-/// useYear=false 时始终按「天」显示原始天数，供 2×2 纯数字款使用。
+/// useYear=false 时始终按「天」显示原始天数，供 2×2 小号款使用。
 private func dayParts(_ n: Int, useYear: Bool = true) -> (num: String, unit: String) {
     if useYear && n > 365 { return (String(format: "%.2f", Double(n) / 365.0), "年") }
     return ("\(n)", "天")
@@ -481,19 +481,17 @@ private struct SimplePanel: View {
                     let base = i < 2 ? wc(t.skin.hot) : wc(t.skin.far)
                     HStack(spacing: 4) {
                         HStack(spacing: 3) {
-                            // 2×2 纯数字款（withTian=false）：缩小标题字号，不显示图标
+                            // 2×2 小号款（withTian=false）：缩小标题字号，不显示图标
                             Text(e.title).font(.system(size: rowH * (withTian ? 0.34 : 0.26), weight: .semibold)).foregroundColor(wc(t.skin.ink)).lineLimit(1)
                             if withTian && !e.icon.isEmpty { Text(e.icon).font(.system(size: rowH * 0.30)) }
                         }
                         Spacer(minLength: 2)
-                        // 纯数字款始终按「天」计数，不换算成年；带天款蓝色显示天、橘红（超一年）显示年
+                        // 两款均显示「天」：小号(2×2)始终按天计数不换算年；带天款超一年换成年
                         let p = dayParts(e.days, useYear: withTian)
                         HStack(alignment: .bottom, spacing: 1) {
                             Text(p.num).font(.system(size: rowH * (withTian ? 0.42 : 0.36), weight: .bold)).foregroundColor(.white).lineLimit(1)
-                            if withTian {
-                                Text(p.unit).font(.system(size: rowH * 0.20, weight: .semibold))
-                                    .foregroundColor(.white.opacity(0.94)).padding(.bottom, rowH * 0.05)
-                            }
+                            Text(p.unit).font(.system(size: rowH * 0.20, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.94)).padding(.bottom, rowH * 0.05)
                         }
                         .frame(height: blockH)
                         .padding(.horizontal, rowH * 0.2)

@@ -100,7 +100,7 @@ private func displayedDays(_ e: WidgetEvent, _ theme: WidgetTheme) -> Int { e.da
 private func daysText(_ n: Int) -> String { n > 365 ? String(format: "%.2f年", Double(n) / 365) : "\(n)" }
 /// 数字与单位拆分：useYear=true 时大于一年换算成「年」，否则一律按「天」显示原始天数。
 /// 蓝色块（近）显示天数配「天」；橘红色块（远，超过一年）显示年数配「年」。
-/// 2×2 纯数字款传 useYear=false，始终用天数计数，不出现「年」。
+/// 2×2 小号款传 useYear=false，始终用天数计数，不出现「年」。
 private func dayParts(_ n: Int, useYear: Bool = true) -> (num: String, unit: String) {
     if useYear && n > 365 { return (String(format: "%.2f", Double(n) / 365), "年") }
     return ("\(n)", "天")
@@ -423,18 +423,18 @@ private struct GridRoseView: View {
 }
 
 // ============================================================
-// 图3左：简约倒计时列表 · 纯数字（2×2）3 行色块数字，无「天」
+// 图3左：简约倒计时列表（2×2）3 行色块数字 + 天
 // ============================================================
 struct SimpleNumberSmallWidget: Widget {
     let kind = "simple-number"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { e in
             WidgetRoot(bgColor: themedColor(e.payload.themes["simple-number"]?.bg, "#f2f2f0")) {
-                SimpleListView(entry: e, withTian: false, medium: false, theme: e.payload.themes["simple-number"] ?? .default)
+                SimpleListView(entry: e, withTian: true, medium: false, theme: e.payload.themes["simple-number"] ?? .default)
             }
         }
-        .configurationDisplayName("简约倒计时列表 · 纯数字")
-        .description("2×2 · 3 行色块数字")
+        .configurationDisplayName("简约倒计时列表")
+        .description("2×2 · 3 行数字 + 天")
         .supportedFamilies([.systemSmall])
     }
 }
@@ -477,12 +477,12 @@ private struct SimpleListView: View {
                     let base = i < 2 ? nearColor : farColor
                     HStack(spacing: 4) {
                         HStack(spacing: 3) {
-                            // 2×2 纯数字款：缩小标题字号，不显示图标，给数字留足空间
+                            // 2×2 小号款：缩小标题字号，不显示图标，给数字留足空间
                             Text(ev.title).font(.system(size: rowH * (medium ? 0.34 : 0.26), weight: .semibold)).foregroundColor(ink).lineLimit(1)
                             if medium && !ev.icon.isEmpty { Text(ev.icon).font(.system(size: rowH * 0.30)) }
                         }
                         Spacer(minLength: 2)
-                        // 2×2 纯数字款不换算成年：始终按「天」显示原始天数
+                        // 2×2 小号款不换算成年：始终按「天」显示原始天数
                         DayBadge(days: displayedDays(ev, theme), showUnit: withTian, useYear: medium, base: base,
                                  numSize: rowH * (medium ? 0.42 : 0.36), unitSize: rowH * 0.20,
                                  height: blockH, radius: medium ? 7 : 6)
