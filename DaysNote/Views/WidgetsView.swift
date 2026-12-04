@@ -496,15 +496,17 @@ private struct GridPanel: View {
         // 用 GeometryReader 撑满容器，字号按卡高等比，跟桌面 GridRoseView 同一比例
         GeometryReader { g in
             let h = g.size.height
-            let outerPad = h * 0.055
-            let spacing = h * 0.04
+            // 与桌面 GridRoseView 同步：加大外边距与间距，色块不顶到边缘
+            let outerPad = h * 0.08
+            let spacing = h * 0.05
             let cardH = (h - outerPad * 2 - spacing) / 2
             VStack(spacing: spacing) {
                 HStack(spacing: spacing) { card(0, cardH: cardH); card(1, cardH: cardH) }
                 HStack(spacing: spacing) { card(2, cardH: cardH); card(3, cardH: cardH) }
             }
             .padding(outerPad)
-            .frame(width: g.size.width, height: g.size.height)
+            .frame(width: g.size.width, height: g.size.height, alignment: .center)
+            .clipped()
         }
     }
     @ViewBuilder

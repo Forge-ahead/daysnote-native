@@ -40,16 +40,21 @@ struct WidgetTheme: Codable, Equatable {
 }
 struct WidgetPayload: Codable {
     var events: [WidgetEvent]
+    /// 每款组件自己的绑定事件（key = 模板 id）；旧缓存没有该字段时降级为空
+    var widgetEvents: [String: [WidgetEvent]]
     var holiday: HolidayCountdown?
     var themes: [String: WidgetTheme]
     var updatedAt: TimeInterval
-    enum CodingKeys: String, CodingKey { case events, holiday, themes, updatedAt }
-    init(events: [WidgetEvent], holiday: HolidayCountdown?, themes: [String: WidgetTheme], updatedAt: TimeInterval) {
-        self.events = events; self.holiday = holiday; self.themes = themes; self.updatedAt = updatedAt
+    enum CodingKeys: String, CodingKey { case events, widgetEvents, holiday, themes, updatedAt }
+    init(events: [WidgetEvent], holiday: HolidayCountdown?, themes: [String: WidgetTheme],
+         updatedAt: TimeInterval, widgetEvents: [String: [WidgetEvent]] = [:]) {
+        self.events = events; self.widgetEvents = widgetEvents
+        self.holiday = holiday; self.themes = themes; self.updatedAt = updatedAt
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         events = try c.decodeIfPresent([WidgetEvent].self, forKey: .events) ?? []
+        widgetEvents = try c.decodeIfPresent([String: [WidgetEvent]].self, forKey: .widgetEvents) ?? [:]
         holiday = try c.decodeIfPresent(HolidayCountdown.self, forKey: .holiday)
         themes = try c.decodeIfPresent([String: WidgetTheme].self, forKey: .themes) ?? [:]
         updatedAt = try c.decodeIfPresent(TimeInterval.self, forKey: .updatedAt) ?? 0
@@ -350,8 +355,9 @@ private struct GridRoseView: View {
         let ink = themedColor(theme.ink, "#ffffff")
         return GeometryReader { g in
             let H = g.size.height
-            let outerPad = H * 0.055
-            let spacing = H * 0.04
+            // 按原图收进卡片：加大外边距与卡片间距，4 块不再顶到组件边缘
+            let outerPad = H * 0.08
+            let spacing = H * 0.05
             let cardH = (H - outerPad * 2 - spacing) / 2
             // 注意：Widget 快照渲染不支持 Lazy 容器，必须用普通 HStack/VStack
             // 事件不足 4 条时用示例事件补位，绝不能越界（越界会导致扩展崩溃 → 黑块）
@@ -362,8 +368,10 @@ private struct GridRoseView: View {
                 HStack(spacing: spacing) { card(padded[0], cardH: cardH, ink: ink); card(padded[1], cardH: cardH, ink: ink) }
                 HStack(spacing: spacing) { card(padded[2], cardH: cardH, ink: ink); card(padded[3], cardH: cardH, ink: ink) }
             }
-            .padding(outerPad).frame(width: g.size.width, height: g.size.height)
+            .padding(outerPad)
+            .frame(width: g.size.width, height: g.size.height, alignment: .center)
             .background(bg)
+            .clipped()
         }
     }
 }
@@ -447,7 +455,7 @@ struct HolidayOfficialWidget: Widget {
     let kind = "holiday-official"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { e in
-            WidgetRoot { HolidayView(entry: e, fresh: false, theme: e.payload.themes["holiday-official"] ?? .default) }
+            WidgetRoot { HolidayView(entry: e, widgetId: "holiday-official", fresh: false, theme: e.payload.themes["holiday-official"] ?? .default) }
         }
         .configurationDisplayName("节日 · 经典白")
         .description("4×2 · 距离节假日 + 放假区间")
@@ -458,7 +466,7 @@ struct HolidayFreshWidget: Widget {
     let kind = "holiday-fresh"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { e in
-            WidgetRoot { HolidayView(entry: e, fresh: true, theme: e.payload.themes["holiday-fresh"] ?? .default) }
+            WidgetRoot { HolidayView(entry: e, widgetId: "holiday-fresh", fresh: true, theme: e.payload.themes["holiday-fresh"] ?? .default) }
         }
         .configurationDisplayName("节日 · 清新绿")
         .description("4×2 · 距离节假日（绿）")
@@ -467,6 +475,7 @@ struct HolidayFreshWidget: Widget {
 }
 private struct HolidayView: View {
     let entry: Entry
+    let widgetId: String
     let fresh: Bool
     private let week = ["日", "一", "二", "三", "四", "五", "六"]
     let theme: WidgetTheme
@@ -534,8 +543,10 @@ private struct HolidayView: View {
 
                 // 右侧区块：4 行事件铺满整个组件高度，移除底部空隙
                 VStack(spacing: 0) {
-                    // 优先用户绑定事件；为空时显示节日示例清单（与原图一致）
-                    let evs = entry.payload.events.isEmpty ? holidayDemos() : Array(entry.payload.events.prefix(4))
+                    // 只认本组件自己的绑定事件（此前误用全局合并列表，导致右侧不随设置变化）；
+                    // 该组件未做绑定时才回退到原图节日清单
+                    let bound = entry.payload.widgetEvents[widgetId] ?? []
+                    let evs = bound.isEmpty ? holidayDemos() : Array(bound.prefix(4))
                     let rows = max(1, min(4, evs.count))
                     ForEach(0..<rows, id: \.self) { i in
                         let ev = evs[i]

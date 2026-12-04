@@ -452,11 +452,22 @@ class Store: ObservableObject {
     // ---- 组件数据同步 ----
     func syncWidgetData() {
         let sorted = WidgetResolver.resolve(bindings: bindings, events: events, categories: categories)
-        let payload = WidgetPayload(events: sorted.prefix(8).map { ev in
+        let toWidgetEvent: (EventItem) -> WidgetEvent = { ev in
             let info = DateUtils.dayInfo(ev)
             return WidgetEvent(title: ev.title, icon: ev.icon, date: ev.date,
                                days: info.days, dir: info.dir, color: ev.color)
-        }, holiday: holiday, themes: widgetThemes, updatedAt: Date().timeIntervalSince1970)
+        }
+        // 关键：每款组件按自己的绑定单独解析。此前所有组件共用一份「合并全部绑定」的
+        // events，导致节日组件右侧显示的是其他组件的选择，用户改自己的绑定时桌面不变。
+        var perWidget: [String: [WidgetEvent]] = [:]
+        for (id, binding) in bindings {
+            let own = WidgetResolver.resolve(bindings: [id: binding], events: events, categories: categories)
+            perWidget[id] = Array(own.prefix(8)).map(toWidgetEvent)
+        }
+        let payload = WidgetPayload(events: Array(sorted.prefix(8)).map(toWidgetEvent),
+                                    holiday: holiday, themes: widgetThemes,
+                                    updatedAt: Date().timeIntervalSince1970,
+                                    widgetEvents: perWidget)
         Persistence.save(payload, to: Persistence.widgetURL)
         // 写入后通知 WidgetKit 重拉时间线；做 0.3s 防抖，连续点击/批量改动只重载一次，避免卡顿。
         widgetReloadWork?.cancel()

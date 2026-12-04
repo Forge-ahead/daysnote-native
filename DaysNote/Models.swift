@@ -128,16 +128,21 @@ struct WidgetTheme: Codable, Equatable {
 
 struct WidgetPayload: Codable {
     var events: [WidgetEvent]
+    /// 每款组件按自身绑定独立解析出的事件（key = 模板 id），解决多组件绑定互相覆盖的问题
+    var widgetEvents: [String: [WidgetEvent]]
     var holiday: HolidayCountdown?
     var themes: [String: WidgetTheme]
     var updatedAt: TimeInterval
-    enum CodingKeys: String, CodingKey { case events, holiday, themes, updatedAt }
-    init(events: [WidgetEvent], holiday: HolidayCountdown?, themes: [String: WidgetTheme], updatedAt: TimeInterval) {
-        self.events = events; self.holiday = holiday; self.themes = themes; self.updatedAt = updatedAt
+    enum CodingKeys: String, CodingKey { case events, widgetEvents, holiday, themes, updatedAt }
+    init(events: [WidgetEvent], holiday: HolidayCountdown?, themes: [String: WidgetTheme],
+         updatedAt: TimeInterval, widgetEvents: [String: [WidgetEvent]] = [:]) {
+        self.events = events; self.widgetEvents = widgetEvents
+        self.holiday = holiday; self.themes = themes; self.updatedAt = updatedAt
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         events = try c.decodeIfPresent([WidgetEvent].self, forKey: .events) ?? []
+        widgetEvents = try c.decodeIfPresent([String: [WidgetEvent]].self, forKey: .widgetEvents) ?? [:]
         holiday = try c.decodeIfPresent(HolidayCountdown.self, forKey: .holiday)
         themes = try c.decodeIfPresent([String: WidgetTheme].self, forKey: .themes) ?? [:]
         updatedAt = try c.decodeIfPresent(TimeInterval.self, forKey: .updatedAt) ?? 0
@@ -159,8 +164,8 @@ struct HolidayCountdown: Codable, Equatable {
 enum Constants {
     static let appGroup = "group.com.daysnote.app"
     static let schemaVersion = 7
-    static let appVersion = "3.2.6"
-    static let build = 48
+    static let appVersion = "3.2.7"
+    static let build = 49
     static let cardColors = ["#e3e9d5", "#dbe7f1", "#fbe0b8", "#f0c8c4", "#dfc8d1", "#c7ddd9", "#d7d2c4"]
     static let categoryColors = ["#f3b8c2", "#a8d3d2", "#e8786d", "#5bb894", "#f6cd6e", "#9fb8e8", "#c7a9dc"]
     static let trashTTL: TimeInterval = 180 * 86400   // 6 个月
