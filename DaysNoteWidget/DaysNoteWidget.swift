@@ -32,10 +32,22 @@ struct WidgetEvent: Codable, Equatable, Identifiable {
     var days: Int
     var dir: String
     var color: String
+    var countdown: Int? = nil
+    var countup: Int? = nil
+    /// 按组件显示模式取天数：正数用 countup、倒数用 countdown，默认沿用智能 days。
+    func days(mode: String?) -> Int {
+        switch mode ?? "" {
+        case "countup": return countup ?? days
+        case "countdown": return countdown ?? days
+        default: return days
+        }
+    }
 }
 struct WidgetTheme: Codable, Equatable {
     var bg: String?
     var ink: String?
+    var accent: String? = nil
+    var dayMode: String? = nil
     static let `default` = WidgetTheme(bg: nil, ink: nil)
 }
 struct WidgetPayload: Codable {
@@ -78,7 +90,13 @@ private func themedColor(_ override: String?, _ fallback: String) -> Color {
           s.dropFirst().allSatisfy({ $0.isHexDigit }) else { return Color(hexW: fallback) }
     return Color(hexW: s)
 }
-private func daysText(_ e: WidgetEvent) -> String { daysText(e.days) }
+/// 色块强调色：用户自定义 accent 优先，否则用模板默认块色。
+private func blockColor(_ theme: WidgetTheme, _ fallback: String) -> Color {
+    themedColor(theme.accent, fallback)
+}
+/// 按组件显示模式取事件天数。
+private func displayedDays(_ e: WidgetEvent, _ theme: WidgetTheme) -> Int { e.days(mode: theme.dayMode) }
+
 private func daysText(_ n: Int) -> String { n > 365 ? String(format: "%.2f年", Double(n) / 365) : "\(n)" }
 /// 数字与单位拆分：useYear=true 时大于一年换算成「年」，否则一律按「天」显示原始天数。
 /// 蓝色块（近）显示天数配「天」；橘红色块（远，超过一年）显示年数配「年」。
@@ -107,11 +125,11 @@ private func todayWeek() -> Int { Calendar(identifier: .gregorian).component(.we
 // 空数据兜底：即使 App Group 数据未同步，桌面组件也一定有图形可显示
 private func demoEvents() -> [WidgetEvent] {
     [
-        WidgetEvent(title: "生日", icon: "🎂", date: "2026-12-01", days: 6, dir: "future", color: ""),
-        WidgetEvent(title: "考试", icon: "📚", date: "2026-06-07", days: 194, dir: "future", color: ""),
-        WidgetEvent(title: "元旦", icon: "⏰", date: "2026-01-01", days: 37, dir: "future", color: ""),
-        WidgetEvent(title: "在一起", icon: "❤️", date: "2020-06-01", days: 2015, dir: "past", color: ""),
-        WidgetEvent(title: "出生", icon: "👶", date: "2006-01-01", days: 7939, dir: "past", color: ""),
+        WidgetEvent(title: "生日", icon: "🎂", date: "2026-12-01", days: 6, dir: "future", color: "", countdown: 6, countup: 0),
+        WidgetEvent(title: "考试", icon: "📚", date: "2026-06-07", days: 194, dir: "future", color: "", countdown: 194, countup: 0),
+        WidgetEvent(title: "元旦", icon: "⏰", date: "2026-01-01", days: 37, dir: "future", color: "", countdown: 37, countup: 0),
+        WidgetEvent(title: "在一起", icon: "❤️", date: "2020-06-01", days: 2015, dir: "past", color: "", countdown: 0, countup: 2015),
+        WidgetEvent(title: "出生", icon: "👶", date: "2006-01-01", days: 7939, dir: "past", color: "", countdown: 0, countup: 7939),
     ]
 }
 // WidgetKit 快照渲染不支持 Lazy 容器；统一在此取渲染用事件
@@ -123,10 +141,10 @@ private func effectiveEvents(_ p: WidgetPayload, limit: Int) -> [WidgetEvent] {
 // 节日组件右侧兜底示例（无绑定时按原图显示节日清单）
 private func holidayDemos() -> [WidgetEvent] {
     [
-        WidgetEvent(title: "情人节", icon: "", date: "2026-02-14", days: 6, dir: "future", color: ""),
-        WidgetEvent(title: "除夕", icon: "", date: "2026-02-16", days: 8, dir: "future", color: ""),
-        WidgetEvent(title: "春节", icon: "", date: "2026-02-17", days: 9, dir: "future", color: ""),
-        WidgetEvent(title: "元宵节", icon: "", date: "2026-03-03", days: 23, dir: "future", color: ""),
+        WidgetEvent(title: "情人节", icon: "", date: "2026-02-14", days: 6, dir: "future", color: "", countdown: 6, countup: 0),
+        WidgetEvent(title: "除夕", icon: "", date: "2026-02-16", days: 8, dir: "future", color: "", countdown: 8, countup: 0),
+        WidgetEvent(title: "春节", icon: "", date: "2026-02-17", days: 9, dir: "future", color: "", countdown: 9, countup: 0),
+        WidgetEvent(title: "元宵节", icon: "", date: "2026-03-03", days: 23, dir: "future", color: "", countdown: 23, countup: 0),
     ]
 }
 
@@ -242,6 +260,8 @@ private struct PictureTealLargeView: View {
         GeometryReader { g in
             let bg = themedColor(theme.bg, "#5c9e96")
             let ink = themedColor(theme.ink, "#ffffff")
+            // 图文大号卡片是半透明白底，色块色用于给卡片着色（低透明度叠加，保持通透）
+            let cardTint = theme.accent?.isEmpty == false ? blockColor(theme, "#ffffff") : Color.white
             let evs = effectiveEvents(entry.payload, limit: 5)
             let pad: CGFloat = g.size.height * 0.075
             let headerH: CGFloat = g.size.height * 0.115
@@ -256,14 +276,14 @@ private struct PictureTealLargeView: View {
                         Text(ev.title).font(.system(size: rowH * 0.34)).foregroundColor(ink).lineLimit(1)
                         if !ev.icon.isEmpty { Text(ev.icon).font(.system(size: rowH * 0.30)) }
                         Spacer(minLength: 2)
-                        let p = dayParts(ev.days)
+                        let p = dayParts(displayedDays(ev, theme))
                         Text(p.num).font(.system(size: rowH * 0.44, weight: .bold)).foregroundColor(ink)
                         Text(p.unit).font(.system(size: rowH * 0.22)).foregroundColor(ink.opacity(0.95))
                     }
                     .padding(.horizontal, 10)
                     .frame(height: rowH)
-                    // 卡片底色固定半透明白，不能跟随文字色：用户设深色字体时若用 ink.opacity 会把卡片染黑。
-                    .background(Color.white.opacity(0.26)).clipShape(RoundedRectangle(cornerRadius: rowH * 0.2))
+                    // 卡片底色半透明，默认白；用户设色块色时用该色低透明度着色，不跟随文字色以免染黑。
+                    .background(cardTint.opacity(0.26)).clipShape(RoundedRectangle(cornerRadius: rowH * 0.2))
                 }
             }
             .padding(pad)
@@ -296,6 +316,9 @@ private struct ListBlueheadLargeView: View {
         GeometryReader { g in
             let bg = themedColor(theme.bg, "#ffffff")
             let ink = themedColor(theme.ink, "#4a4844")
+            let headerColor = blockColor(theme, "#3b82d6")
+            let nearColor = blockColor(theme, "#4a90d9")
+            let farColor = blockColor(theme, "#f0a04b")
             let evs = effectiveEvents(entry.payload, limit: 5)
             let pad: CGFloat = g.size.height * 0.06
             let headerH: CGFloat = g.size.height * 0.135
@@ -305,7 +328,7 @@ private struct ListBlueheadLargeView: View {
             VStack(spacing: spacing) {
                 Text(todayTitle()).font(.system(size: g.size.height * 0.062, weight: .semibold)).foregroundColor(.white)
                     .frame(maxWidth: .infinity).frame(height: headerH)
-                    .background(Color(hexW: "#3b82d6")).clipShape(RoundedRectangle(cornerRadius: 8))
+                    .background(headerColor).clipShape(RoundedRectangle(cornerRadius: 8))
                 ForEach(Array(evs.enumerated()), id: \.element.id) { i, ev in
                     HStack(spacing: 6) {
                         HStack(spacing: 3) {
@@ -313,8 +336,8 @@ private struct ListBlueheadLargeView: View {
                             if !ev.icon.isEmpty { Text(ev.icon).font(.system(size: rowH * 0.28)) }
                         }
                         Spacer(minLength: 2)
-                        DayBadge(days: ev.days, showUnit: true,
-                                 base: i < 3 ? Color(hexW: "#4a90d9") : Color(hexW: "#f0a04b"),
+                        DayBadge(days: displayedDays(ev, theme), showUnit: true,
+                                 base: i < 3 ? nearColor : farColor,
                                  numSize: rowH * 0.36, unitSize: rowH * 0.18,
                                  height: rowH * 0.62, radius: 6)
                     }
@@ -350,7 +373,7 @@ struct GridRoseWidget: Widget {
 private struct GridRoseView: View {
     let entry: Entry
     let theme: WidgetTheme
-    private func card(_ ev: WidgetEvent, cardH: CGFloat, ink: Color) -> some View {
+    private func card(_ ev: WidgetEvent, cardH: CGFloat, ink: Color, cardTop: Color, cardBottom: Color) -> some View {
         VStack(alignment: .leading, spacing: cardH * 0.02) {
             HStack(spacing: cardH * 0.04) {
                 if !ev.icon.isEmpty { Text(ev.icon).font(.system(size: cardH * 0.24)) }
@@ -360,17 +383,22 @@ private struct GridRoseView: View {
                 .font(.system(size: cardH * 0.20)).foregroundColor(ink.opacity(0.92)).lineLimit(1)
             Spacer(minLength: 1)
             // 倒数日大数字保持原大小，不被放大
-            HStack { Spacer(); Text(daysText(ev)).font(.system(size: cardH * 0.30, weight: .bold)).foregroundColor(ink) }
+            HStack { Spacer(); Text(daysText(displayedDays(ev, theme))).font(.system(size: cardH * 0.30, weight: .bold)).foregroundColor(ink) }
         }
         .padding(cardH * 0.10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        // 卡片底色固定粉红渐变（与 v51 一致），不跟随文字色；深色字体时不会把卡片染黑。
-        .background(LinearGradient(gradient: Gradient(colors: [Color(hexW: "#f0a8b8"), Color(hexW: "#e896ab")]), startPoint: .topLeading, endPoint: .bottomTrailing))
+        // 卡片底色默认粉红渐变；用户设色块色时用该色渐变，不跟随文字色以免染黑。
+        .background(LinearGradient(gradient: Gradient(colors: [cardTop, cardBottom]), startPoint: .topLeading, endPoint: .bottomTrailing))
         .clipShape(RoundedRectangle(cornerRadius: cardH * 0.14))
     }
     var body: some View {
         let bg = themedColor(theme.bg, "#fbedef")
-        // 卡片底色是粉红，默认文字用白色才清晰；v53 误改成暗红，深色字压粉底会发虚。
+        // 卡片底色默认粉红，默认文字用白色才清晰；用户改文字色时则用其自定义色。
         let ink = themedColor(theme.ink, "#ffffff")
+        // 色块色：默认粉红渐变，自定义时以该色做深浅渐变
+        let cardTop = blockColor(theme, "#f0a8b8")
+        let cardBottom = theme.accent?.isEmpty == false
+            ? blockColor(theme, "#e896ab").opacity(0.82)
+            : Color(hexW: "#e896ab")
         return GeometryReader { g in
             let H = g.size.height
             // 按原图收进卡片：加大外边距与卡片间距，4 块不再顶到组件边缘
@@ -383,8 +411,8 @@ private struct GridRoseView: View {
             let demo = demoEvents()
             let padded = (0..<4).map { i in i < evs.count ? evs[i] : demo[i % demo.count] }
             VStack(spacing: spacing) {
-                HStack(spacing: spacing) { card(padded[0], cardH: cardH, ink: ink); card(padded[1], cardH: cardH, ink: ink) }
-                HStack(spacing: spacing) { card(padded[2], cardH: cardH, ink: ink); card(padded[3], cardH: cardH, ink: ink) }
+                HStack(spacing: spacing) { card(padded[0], cardH: cardH, ink: ink, cardTop: cardTop, cardBottom: cardBottom); card(padded[1], cardH: cardH, ink: ink, cardTop: cardTop, cardBottom: cardBottom) }
+                HStack(spacing: spacing) { card(padded[2], cardH: cardH, ink: ink, cardTop: cardTop, cardBottom: cardBottom); card(padded[3], cardH: cardH, ink: ink, cardTop: cardTop, cardBottom: cardBottom) }
             }
             .padding(outerPad)
             .frame(width: g.size.width, height: g.size.height, alignment: .center)
@@ -436,6 +464,8 @@ private struct SimpleListView: View {
         GeometryReader { g in
             let bg = themedColor(theme.bg, "#f2f2f0")
             let ink = themedColor(theme.ink, "#4a4844")
+            let nearColor = blockColor(theme, "#4a90d9")
+            let farColor = blockColor(theme, "#f0a04b")
             let evs = effectiveEvents(entry.payload, limit: 3)
             let pad: CGFloat = medium ? g.size.height * 0.055 : g.size.height * 0.05
             let spacing: CGFloat = medium ? g.size.height * 0.045 : g.size.height * 0.04
@@ -444,7 +474,7 @@ private struct SimpleListView: View {
             let blockH = rowH * (medium ? 0.62 : 0.66)
             VStack(spacing: spacing) {
                 ForEach(Array(evs.enumerated()), id: \.element.id) { i, ev in
-                    let base = i < 2 ? Color(hexW: "#4a90d9") : Color(hexW: "#f0a04b")
+                    let base = i < 2 ? nearColor : farColor
                     HStack(spacing: 4) {
                         HStack(spacing: 3) {
                             // 2×2 纯数字款：缩小标题字号，不显示图标，给数字留足空间
@@ -453,7 +483,7 @@ private struct SimpleListView: View {
                         }
                         Spacer(minLength: 2)
                         // 2×2 纯数字款不换算成年：始终按「天」显示原始天数
-                        DayBadge(days: ev.days, showUnit: withTian, useYear: medium, base: base,
+                        DayBadge(days: displayedDays(ev, theme), showUnit: withTian, useYear: medium, base: base,
                                  numSize: rowH * (medium ? 0.42 : 0.36), unitSize: rowH * 0.20,
                                  height: blockH, radius: medium ? 7 : 6)
                     }
@@ -510,7 +540,7 @@ private struct HolidayView: View {
     private var inkSoft: Color { themedColor(theme.ink, fresh ? "#93a488" : "#a6a29a").opacity(0.75) }
     private var bg: Color { themedColor(theme.bg, fresh ? "#eef0e6" : "#fbfaf7") }
     private var bgAccent: Color { themedColor(theme.bg, fresh ? "#e3e8d8" : "#f2f0ea").opacity(0.9) }
-    private var chipOn: Color { fresh ? Color(hexW: "#6f9a5d") : Color(hexW: "#4a4844") }
+    private var chipOn: Color { blockColor(theme, fresh ? "#6f9a5d" : "#4a4844") }
 
     var body: some View {
         GeometryReader { g in
@@ -583,7 +613,7 @@ private struct HolidayView: View {
                                     .padding(.horizontal, H * 0.015).background(Color(hexW: "#e3ecdf")).clipShape(Capsule())
                             }
                             Spacer(minLength: 2)
-                            Text("\(ev.days)天").font(.system(size: rowF, weight: .bold)).foregroundColor(ink)
+                            Text("\(displayedDays(ev, theme))天").font(.system(size: rowF, weight: .bold)).foregroundColor(ink)
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: H / CGFloat(rows))

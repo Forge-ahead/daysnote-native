@@ -86,6 +86,22 @@ enum DateUtils {
         return (countdown, countup)
     }
 
+    /// 同时算出某事件的正数天数与倒数天数（不受事件自身 displayMode 限制），供组件显示模式切换使用。
+    static func bothCounts(_ ev: EventItem, now: Date = startOfToday()) -> (countdown: Int, countup: Int) {
+        let real = fromISO(ev.date)
+        let info = dayInfo(ev, now: now)
+        let down: Int
+        if info.dir == "future" { down = info.days }
+        else {
+            let next = gregorian.date(from: DateComponents(year: gregorian.component(.year, from: now) + 1,
+                                                            month: gregorian.component(.month, from: real),
+                                                            day: gregorian.component(.day, from: real))) ?? real
+            down = max(0, Int(round(next.timeIntervalSince(now) / day)))
+        }
+        let up = max(0, Int(round(now.timeIntervalSince(real) / day)))
+        return (down, up)
+    }
+
     static func inferMode(_ ev: EventItem, now: Date = startOfToday()) -> CountMode {
         if let m = ev.displayMode { return m }
         return dayInfo(ev, now: now).dir == "future" ? .countdown : .countup

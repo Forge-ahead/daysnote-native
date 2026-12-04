@@ -454,8 +454,10 @@ class Store: ObservableObject {
         let sorted = WidgetResolver.resolve(bindings: bindings, events: events, categories: categories)
         let toWidgetEvent: (EventItem) -> WidgetEvent = { ev in
             let info = DateUtils.dayInfo(ev)
+            let both = DateUtils.bothCounts(ev)
             return WidgetEvent(title: ev.title, icon: ev.icon, date: ev.date,
-                               days: info.days, dir: info.dir, color: ev.color)
+                               days: info.days, dir: info.dir, color: ev.color,
+                               countdown: both.countdown, countup: both.countup)
         }
         // 关键：每款组件按自己的绑定单独解析。此前所有组件共用一份「合并全部绑定」的
         // events，导致节日组件右侧显示的是其他组件的选择，用户改自己的绑定时桌面不变。

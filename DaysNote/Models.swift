@@ -113,17 +113,25 @@ struct WidgetEvent: Codable, Equatable {
     var title: String
     var icon: String
     var date: String
-    var days: Int
+    var days: Int             // 智能天数（未来=倒数 / 过去=正数），nil 模式时沿用
     var dir: String           // past / future
     var color: String
+    var countdown: Int? = nil // 倒数天数（到下一次目标）
+    var countup: Int? = nil   // 正数天数（从真实日期算起）
 }
 
-/// 每款组件的自定义配色（nil = 沿用模板默认色）
+/// 每款组件的自定义配色与显示选项（nil = 沿用模板默认）
 struct WidgetTheme: Codable, Equatable {
     var bg: String?
     var ink: String?
+    var accent: String? = nil   // 色块主色（nil = 模板默认块色）
+    var dayMode: String? = nil  // nil/auto=跟随事件; countup=正数; countdown=倒数
     static let `default` = WidgetTheme(bg: nil, ink: nil)
-    var isDefault: Bool { (bg ?? "").isEmpty && (ink ?? "").isEmpty }
+    var isDefault: Bool {
+        let mode = dayMode ?? ""
+        return (bg ?? "").isEmpty && (ink ?? "").isEmpty && (accent ?? "").isEmpty &&
+               (mode.isEmpty || mode == "auto")
+    }
 }
 
 struct WidgetPayload: Codable {
@@ -164,8 +172,8 @@ struct HolidayCountdown: Codable, Equatable {
 enum Constants {
     static let appGroup = "group.com.daysnote.app"
     static let schemaVersion = 7
-    static let appVersion = "3.2.8"
-    static let build = 50
+    static let appVersion = "3.2.9"
+    static let build = 51
     static let cardColors = ["#e3e9d5", "#dbe7f1", "#fbe0b8", "#f0c8c4", "#dfc8d1", "#c7ddd9", "#d7d2c4"]
     static let categoryColors = ["#f3b8c2", "#a8d3d2", "#e8786d", "#5bb894", "#f6cd6e", "#9fb8e8", "#c7a9dc"]
     static let trashTTL: TimeInterval = 180 * 86400   // 6 个月

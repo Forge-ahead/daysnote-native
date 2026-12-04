@@ -35,7 +35,7 @@ private struct WidgetSkin: Equatable {
     var chipOn: String
     var chipOnInk: String
 
-    /// 应用用户自定义主题：背景覆盖底色，字体色覆盖所有文字与品牌色。
+    /// 应用用户自定义主题：背景覆盖底色，字体色覆盖文字与品牌色，色块色覆盖所有彩色块。
     func overridden(by theme: WidgetTheme?) -> WidgetSkin {
         var s = self
         if let bg = theme?.bg, !bg.isEmpty {
@@ -195,9 +195,18 @@ private func demoBoundEvents(_ count: Int) -> [BoundEvent] {
     let picked = pickWidgetEvents(t, store: store)
     if picked.isEmpty { return demoBoundEvents(t.slots) }
     let now = DateUtils.startOfToday()
+    // 组件级天数显示模式：正数 / 倒数 / 跟随事件（默认天数）
+    let mode = store.widgetThemes[t.id]?.dayMode ?? ""
     return Array(picked.prefix(t.slots)).map { ev in
         let info = DateUtils.dayInfo(ev, now: now)
-        return BoundEvent(title: ev.title, date: DateUtils.toISO(info.target), days: info.days,
+        let both = DateUtils.bothCounts(ev, now: now)
+        let shown: Int
+        switch mode {
+        case "countup": shown = both.countup
+        case "countdown": shown = both.countdown
+        default: shown = info.days
+        }
+        return BoundEvent(title: ev.title, date: DateUtils.toISO(info.target), days: shown,
                           icon: ev.icon.isEmpty ? "📌" : ev.icon, weekday: weekdayIndex(info.target), holiday: t.holiday)
     }
 }
@@ -301,6 +310,22 @@ private struct WidgetPreviewView: View {
     private func themedTemplate() -> WidgetTemplate {
         var x = t
         x.skin = x.skin.overridden(by: theme)
+        guard let accent = theme?.accent, !accent.isEmpty else { return x }
+        // 色块色按组件类型应用到对应块，和桌面组件保持一致
+        switch x.kind {
+        case "grid":
+            x.skin.rowBg = accent                     // 倒计时面板 4 张粉卡
+        case "simpleNumber", "simple":
+            x.skin.hot = accent; x.skin.far = accent  // 简约蓝/橙数字块
+        case "listLarge":
+            x.skin.bgAccent = accent                  // 蓝色日期头
+            x.skin.hot = accent; x.skin.far = accent  // 数字块
+        case "picture":
+            x.skin.rowBg = accent                     // 图文半透明卡片（预览用实色近似）
+        case "holiday":
+            x.skin.chipOn = accent                    // 休 chip / 今天高亮
+        default: break
+        }
         return x
     }
 }
@@ -656,6 +681,14 @@ private struct WidgetModal: View {
         .init(name: "砖红", hex: "#B44E4E"), .init(name: "宝蓝", hex: "#2F5B96"), .init(name: "天蓝", hex: "#4A90D9"),
         .init(name: "橘橙", hex: "#E08A3C"), .init(name: "金黄", hex: "#C9A227")
     ]
+    /// 色块可选色（用于数字块 / 卡片 / chip 等强调色）
+    private let accentPalette: [PaletteColor] = [
+        .init(name: "默认", hex: ""), .init(name: "天蓝", hex: "#4A90D9"), .init(name: "宝蓝", hex: "#2F5B96"),
+        .init(name: "青绿", hex: "#5C9E96"), .init(name: "墨绿", hex: "#4A6141"), .init(name: "湖水", hex: "#A8D3D2"),
+        .init(name: "藕粉", hex: "#F0A8B8"), .init(name: "玫红", hex: "#A05A68"), .init(name: "砖红", hex: "#B44E4E"),
+        .init(name: "橘橙", hex: "#E08A3C"), .init(name: "金黄", hex: "#C9A227"), .init(name: "深灰", hex: "#3A3835"),
+        .init(name: "中灰", hex: "#9A968F"), .init(name: "纯黑", hex: "#1C1B1A")
+    ]
 
     @MainActor private var binding: WidgetBinding { store.bindings[t.id] ?? .empty }
     @MainActor private var count: Int { pickWidgetEvents(t, store: store).count }
@@ -705,13 +738,48 @@ private struct WidgetModal: View {
         }
     }
 
-    /// 外观设置：每款组件独立保存背景色与字体色，实时作用于 App 预览与桌面组件。
+    /// 有彩色块（数字块 / 卡片 / chip）的组件才显示色块颜色设置
+    private var hasAccentBlocks: Bool {
+        ["grid", "simpleNumber", "simple", "listLarge", "picture", "holiday"].contains(t.kind)
+    }
+    /// 该模板色块的代表默认色（用于「默认」色块填充真实色）
+    private var accentDefault: String {
+        switch t.kind {
+        case "grid": return "#f0a8b8"      // 倒计时面板粉卡
+        case "simpleNumber", "simple": return "#4a90d9"  // 简约蓝块
+        case "listLarge": return "#3b82d6" // 蓝色列表头
+        case "picture": return "#5c9e96"   // 图文青绿卡
+        case "holiday": return t.skin.chipOn // 休 chip
+        default: return "#4a90d9"
+        }
+    }
+
+    /// 外观设置：每款组件独立保存显示模式、背景色、字体色与色块色，实时作用于 App 预览与桌面组件。
     /// 常驻展开、不可收放；「默认」色块填充该模板的真实默认色，而非一律白色。
     private var styleSection: some View {
         let theme = store.widgetThemes[t.id] ?? .default
+        let mode = theme.dayMode ?? "auto"
         return VStack(alignment: .leading, spacing: 10) {
-            Text("🎨 外观设置（背景 / 字体颜色）")
+            Text("🎨 外观设置（天数 / 背景 / 字体颜色）")
                 .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
+
+            // 天数显示模式：正数 / 倒数 / 跟随事件
+            VStack(alignment: .leading, spacing: 6) {
+                Text("天数显示").font(.system(size: 12, weight: .medium)).foregroundColor(Theme.muted)
+                Picker("", selection: Binding(
+                    get: { mode },
+                    set: { v in
+                        var th = store.widgetThemes[t.id] ?? .default
+                        th.dayMode = (v == "auto" ? nil : v)
+                        store.saveWidgetTheme(th, for: t.id)
+                    }
+                )) {
+                    Text("跟随事件").tag("auto")
+                    Text("正数").tag("countup")
+                    Text("倒数").tag("countdown")
+                }
+                .pickerStyle(.segmented)
+            }
 
             // 背景色：默认色块取模板真实底色 t.skin.bg
             colorRow(title: "背景颜色", palette: bgPalette, defaultHex: t.skin.bg, current: theme.bg) { v in
@@ -725,9 +793,17 @@ private struct WidgetModal: View {
                 th.ink = v
                 store.saveWidgetTheme(th, for: t.id)
             }
-            Text("浅色背景建议搭配深色字体；选择「默认」可恢复该组件的原始配色。")
+            // 色块色：仅对有彩色块的组件显示，默认色块取该模板代表块色
+            if hasAccentBlocks {
+                colorRow(title: "色块颜色", palette: accentPalette, defaultHex: accentDefault, current: theme.accent) { v in
+                    var th = store.widgetThemes[t.id] ?? .default
+                    th.accent = v
+                    store.saveWidgetTheme(th, for: t.id)
+                }
+            }
+            Text("浅色背景建议搭配深色字体；「正数/倒数」强制该组件所有事件按所选方式显示天数；选择「默认」恢复原始配色。")
                 .font(.system(size: 10)).foregroundColor(Theme.muted)
-            Button("恢复默认配色") { store.saveWidgetTheme(.default, for: t.id) }
+            Button("恢复默认") { store.saveWidgetTheme(.default, for: t.id) }
                 .font(.system(size: 12)).foregroundColor(Theme.accent)
         }
         .padding(10)
