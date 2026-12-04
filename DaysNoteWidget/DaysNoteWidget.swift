@@ -176,7 +176,9 @@ struct Provider: TimelineProvider {
             .appendingPathComponent("daysnote-widget.json")
         guard let u = url, let data = try? Data(contentsOf: u),
               let p = try? JSONDecoder().decode(WidgetPayload.self, from: data) else {
-            return WidgetPayload(events: [], holiday: nil, themes: [:], updatedAt: 0)
+            // 首次安装：App 尚未启动、App Group 数据文件还没生成。
+            // 返回带示例事件的 payload，保证 widget 一装上就有内容，不再空白/黑块。
+            return WidgetPayload(events: demoEvents(), holiday: nil, themes: [:], updatedAt: 0)
         }
         return p
     }
@@ -184,12 +186,22 @@ struct Provider: TimelineProvider {
 struct Entry: TimelineEntry { let date: Date; let payload: WidgetPayload }
 
 struct WidgetRoot<Content: View>: View {
-    @Environment(\.widgetFamily) var family
+    let bgColor: Color
     let content: Content
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    init(bgColor: Color, @ViewBuilder content: () -> Content) {
+        self.bgColor = bgColor
+        self.content = content()
+    }
     var body: some View {
-        if #available(iOS 17.0, *) { content.containerBackground(.clear, for: .widget) }
-        else { content }
+        if #available(iOS 17.0, *) {
+            // 关键修复：iOS 17+ 必须为容器提供「真实非透明」背景。
+            // 旧代码统一用 .clear，系统会认为组件无背景，在真机桌面/待机/组件库
+            // 用深色系统材质填充 → 表现就是黑块；模拟器不渲染容器背景所以不复现。
+            // 这里传入该组件的真实默认底色（含用户自定义），彻底消除黑块。
+            content.containerBackground(bgColor, for: .widget)
+        } else {
+            content
+        }
     }
 }
 
@@ -214,7 +226,9 @@ struct PictureTealLargeWidget: Widget {
     let kind = "picture-teal"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { e in
-            WidgetRoot { PictureTealLargeView(entry: e, theme: e.payload.themes["picture-teal"] ?? .default) }
+            WidgetRoot(bgColor: themedColor(e.payload.themes["picture-teal"]?.bg, "#5c9e96")) {
+                PictureTealLargeView(entry: e, theme: e.payload.themes["picture-teal"] ?? .default)
+            }
         }
         .configurationDisplayName("图文倒计时列表 · 大号")
         .description("青绿底 · 顶部日期 · 5 行半透明卡片")
@@ -266,7 +280,9 @@ struct ListBlueheadLargeWidget: Widget {
     let kind = "list-bluehead"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { e in
-            WidgetRoot { ListBlueheadLargeView(entry: e, theme: e.payload.themes["list-bluehead"] ?? .default) }
+            WidgetRoot(bgColor: themedColor(e.payload.themes["list-bluehead"]?.bg, "#ffffff")) {
+                ListBlueheadLargeView(entry: e, theme: e.payload.themes["list-bluehead"] ?? .default)
+            }
         }
         .configurationDisplayName("简约倒计时列表 · 大号")
         .description("白底蓝头 · 5 行色块数字")
@@ -322,7 +338,9 @@ struct GridRoseWidget: Widget {
     let kind = "grid-rose"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { e in
-            WidgetRoot { GridRoseView(entry: e, theme: e.payload.themes["grid-rose"] ?? .default) }
+            WidgetRoot(bgColor: themedColor(e.payload.themes["grid-rose"]?.bg, "#fbedef")) {
+                GridRoseView(entry: e, theme: e.payload.themes["grid-rose"] ?? .default)
+            }
         }
         .configurationDisplayName("倒计时面板")
         .description("粉底 · 2×2 四大卡 · 4×2 中号")
@@ -383,7 +401,9 @@ struct SimpleNumberSmallWidget: Widget {
     let kind = "simple-number"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { e in
-            WidgetRoot { SimpleListView(entry: e, withTian: false, medium: false, theme: e.payload.themes["simple-number"] ?? .default) }
+            WidgetRoot(bgColor: themedColor(e.payload.themes["simple-number"]?.bg, "#f2f2f0")) {
+                SimpleListView(entry: e, withTian: false, medium: false, theme: e.payload.themes["simple-number"] ?? .default)
+            }
         }
         .configurationDisplayName("简约倒计时列表 · 纯数字")
         .description("2×2 · 3 行色块数字")
@@ -398,7 +418,9 @@ struct SimpleDayMediumWidget: Widget {
     let kind = "simple-day"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { e in
-            WidgetRoot { SimpleListView(entry: e, withTian: true, medium: true, theme: e.payload.themes["simple-day"] ?? .default) }
+            WidgetRoot(bgColor: themedColor(e.payload.themes["simple-day"]?.bg, "#f2f2f0")) {
+                SimpleListView(entry: e, withTian: true, medium: true, theme: e.payload.themes["simple-day"] ?? .default)
+            }
         }
         .configurationDisplayName("简约倒计时列表 · 带天")
         .description("4×2 · 3 行数字+天")
@@ -455,7 +477,9 @@ struct HolidayOfficialWidget: Widget {
     let kind = "holiday-official"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { e in
-            WidgetRoot { HolidayView(entry: e, widgetId: "holiday-official", fresh: false, theme: e.payload.themes["holiday-official"] ?? .default) }
+            WidgetRoot(bgColor: themedColor(e.payload.themes["holiday-official"]?.bg, "#fbfaf7")) {
+                HolidayView(entry: e, widgetId: "holiday-official", fresh: false, theme: e.payload.themes["holiday-official"] ?? .default)
+            }
         }
         .configurationDisplayName("节日 · 经典白")
         .description("4×2 · 距离节假日 + 放假区间")
@@ -466,7 +490,9 @@ struct HolidayFreshWidget: Widget {
     let kind = "holiday-fresh"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { e in
-            WidgetRoot { HolidayView(entry: e, widgetId: "holiday-fresh", fresh: true, theme: e.payload.themes["holiday-fresh"] ?? .default) }
+            WidgetRoot(bgColor: themedColor(e.payload.themes["holiday-fresh"]?.bg, "#eef0e6")) {
+                HolidayView(entry: e, widgetId: "holiday-fresh", fresh: true, theme: e.payload.themes["holiday-fresh"] ?? .default)
+            }
         }
         .configurationDisplayName("节日 · 清新绿")
         .description("4×2 · 距离节假日（绿）")
